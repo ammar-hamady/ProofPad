@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: proofpad
+    description: Proof-writing copilot operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /proofpad/suggest:
+    post:
+      operationId: suggestProof
+      tags: [proofpad]
+      summary: Generate a calibrated proof suggestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProofSuggestionInput"
+      responses:
+        "200":
+          description: A suggestion at the selected help level
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProofSuggestion"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: Copilot is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /proofpad/tidy:
+    post:
+      operationId: tidyLatex
+      tags: [proofpad]
+      summary: Suggest LaTeX formatting cleanup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProofTidyInput"
+      responses:
+        "200":
+          description: Cleaned LaTeX source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProofTidyResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: Formatter is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +107,46 @@ components:
           type: string
       required:
         - status
+    ProofSuggestionInput:
+      type: object
+      properties:
+        source:
+          type: string
+          maxLength: 24000
+        selection:
+          type: string
+          maxLength: 12000
+        level:
+          type: string
+          enum: [hint, step, skeleton, sketch]
+      required: [source, level]
+    ProofSuggestion:
+      type: object
+      properties:
+        latex:
+          type: string
+        note:
+          type: string
+      required: [latex]
+    ProofTidyInput:
+      type: object
+      properties:
+        source:
+          type: string
+          maxLength: 24000
+      required: [source]
+    ProofTidyResult:
+      type: object
+      properties:
+        cleanedSource:
+          type: string
+        note:
+          type: string
+      required: [cleanedSource]
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
 
