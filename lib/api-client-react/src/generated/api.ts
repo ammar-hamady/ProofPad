@@ -27,6 +27,8 @@ import type {
 import type {
   ApiError,
   HealthStatus,
+  ProofCompletionInput,
+  ProofCompletionResult,
   ProofSuggestion,
   ProofSuggestionInput,
   ProofTidyInput,
@@ -336,5 +338,93 @@ export const useTidyLatex = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getTidyLatexMutationOptions(options), queryClient);
+    }
+
+export const getCompleteProofUrl = () => {
+
+
+
+
+  return `/api/proofpad/complete`
+}
+
+/**
+ * @summary Generate an inline proof completion
+ */
+export const completeProof = async (proofCompletionInput: ProofCompletionInput, options?: Parameters<typeof customFetch>[1]): Promise<ProofCompletionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ProofCompletionResult>(getCompleteProofUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(proofCompletionInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteProofMutationKey = () => ['completeProof'] as const;
+
+export const getCompleteProofMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeProof>>, TError,CompleteProofMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeProof>>, TError,CompleteProofMutationVariables, TContext> => {
+
+const mutationKey = getCompleteProofMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeProof>>, CompleteProofMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completeProof(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteProofMutationResult = NonNullable<Awaited<ReturnType<typeof completeProof>>>
+    export type CompleteProofMutationBody = BodyType<ProofCompletionInput>
+    export type CompleteProofMutationError = ErrorType<ApiError>
+    export type CompleteProofMutationVariables = {data: BodyType<ProofCompletionInput>}
+
+    /**
+ * @summary Generate an inline proof completion
+ */
+export const useCompleteProof = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeProof>>, TError,CompleteProofMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeProof>>,
+        TError,
+        CompleteProofMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteProofMutationOptions(options), queryClient);
     }
 

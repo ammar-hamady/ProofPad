@@ -3,9 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, StreamLanguage } from '@codemirror/language';
-import { EditorSelection, EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers } from '@codemirror/view';
-import { useSuggestProof, useTidyLatex } from '@workspace/api-client-react';
+import { EditorSelection, EditorState, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { Decoration, EditorView, WidgetType, keymap, lineNumbers } from '@codemirror/view';
+import { useCompleteProof, useSuggestProof, useTidyLatex } from '@workspace/api-client-react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import {
@@ -64,6 +64,39 @@ const notation = [
   { label: '\\sup', detail: 'supremum' }, { label: '\\therefore', detail: 'therefore' },
 ];
 
+const setInlineCompletion = StateEffect.define<string>();
+
+class InlineCompletionWidget extends WidgetType {
+  constructor(readonly text: string) { super(); }
+  eq(other: InlineCompletionWidget) { return other.text === this.text; }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'cm-inline-completion';
+    span.setAttribute('aria-hidden', 'true');
+    span.textContent = this.text;
+    return span;
+  }
+  ignoreEvent() { return true; }
+}
+
+const inlineCompletionField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, transaction) {
+    let next = transaction.docChanged || transaction.selectionSet ? Decoration.none : decorations;
+    for (const effect of transaction.effects) {
+      if (effect.is(setInlineCompletion)) {
+        const selection = transaction.state.selection.main;
+        next = effect.value && selection.empty
+          ? Decoration.set([Decoration.widget({ widget: new InlineCompletionWidget(effect.value), side: 1 }).range(selection.head)])
+          : Decoration.none;
+      }
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+type DecorationSet = ReturnType<typeof Decoration.set>;
+
 const latexLanguage = StreamLanguage.define({
   startState: () => ({}),
   token(stream) {
@@ -107,13 +140,16 @@ function renderPreview(source: string) {
   }).join('');
 }
 
-function Editor({ value, onChange, viewRef, onSelection, disabled }: {
+function Editor({ value, onChange, viewRef, onSelection, onContextChange, onUserTyped, completion, onAccept, onDismiss, disabled }: {
   value: string; onChange: (next: string) => void; viewRef: MutableRefObject<EditorView | null>;
-  onSelection: (selection: SelectionSpan) => void; disabled?: boolean;
+  onSelection: (selection: SelectionSpan) => void;
+  onContextChange: (source: string, cursor: number, hasSelection: boolean) => void;
+  onUserTyped: (source: string, cursor: number) => void;
+  completion: string; onAccept: () => void; onDismiss: () => void; disabled?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const callbacks = useRef({ onChange, onSelection });
-  callbacks.current = { onChange, onSelection };
+  const callbacks = useRef({ onChange, onSelection, onContextChange, onUserTyped, completion, onAccept, onDismiss });
+  callbacks.current = { onChange, onSelection, onContextChange, onUserTyped, completion, onAccept, onDismiss };
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -127,13 +163,24 @@ function Editor({ value, onChange, viewRef, onSelection, disabled }: {
     const state = EditorState.create({
       doc: value,
       extensions: [
-         lineNumbers(), history(), bracketMatching(), latexLanguage, autocompletion({ override: [completionSource], activateOnTyping: true }),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
+        lineNumbers(), history(), bracketMatching(), latexLanguage, inlineCompletionField,
+        autocompletion({ override: [completionSource], activateOnTyping: true }),
+        keymap.of([
+          { key: 'Tab', run: () => { if (!callbacks.current.completion) return false; callbacks.current.onAccept(); return true; } },
+          { key: 'Escape', run: () => { if (!callbacks.current.completion) return false; callbacks.current.onDismiss(); return true; } },
+          ...defaultKeymap, ...historyKeymap,
+        ]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());
+          const source = update.state.doc.toString();
+          if (update.docChanged) callbacks.current.onChange(source);
           if (update.selectionSet || update.docChanged) {
             const selection = update.state.selection.main;
             callbacks.current.onSelection({ from: selection.from, to: selection.to, text: update.state.sliceDoc(selection.from, selection.to) });
+            callbacks.current.onContextChange(source, selection.head, !selection.empty);
+          }
+          if (update.docChanged && update.transactions.some((transaction) => transaction.annotation(Transaction.userEvent)?.startsWith('input.type'))) {
+            const selection = update.state.selection.main;
+            if (selection.empty) callbacks.current.onUserTyped(source, selection.head);
           }
         }),
         EditorView.editable.of(!disabled),
@@ -146,6 +193,12 @@ function Editor({ value, onChange, viewRef, onSelection, disabled }: {
   // editor is deliberately created once; external updates are dispatched separately
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ effects: setInlineCompletion.of(completion) });
+  }, [completion, viewRef]);
 
   useEffect(() => {
     const view = viewRef.current;

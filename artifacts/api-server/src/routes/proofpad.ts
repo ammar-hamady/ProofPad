@@ -5,6 +5,8 @@ import {
   type Response,
 } from "express";
 import {
+  CompleteProofBody,
+  CompleteProofResponse,
   SuggestProofBody,
   SuggestProofResponse,
   TidyLatexBody,
@@ -26,6 +28,7 @@ Help-level rules:
 - sketch: only when the user explicitly selected Full sketch; give a complete but terse proof sketch, not an essay.
 
 Do not provide more help than the requested level.`;
+const completionSystemPrompt = `You provide a short inline LaTeX completion while a student writes a proof. Complete the text at the cursor using the surrounding context and existing notation. Return only the exact text to insert at the cursor, including any necessary spaces or line breaks. Do not repeat text before or after the cursor. Do not add Markdown fences, explanations, labels, or claims that the proof is correct. Keep the completion to at most two concise lines.`;
 
 function rateLimit(req: Request, res: Response): void {
   const now = Date.now();
@@ -196,6 +199,43 @@ router.post("/proofpad/tidy", async (req, res): Promise<void> => {
     req.log.warn(
       { error: error instanceof Error ? error.message : "Unknown Groq error" },
       "ProofPad tidy request failed",
+    );
+    res.status(503).json({
+      error: "Copilot unavailable — your draft is safe.",
+    });
+  }
+});
+
+router.post("/proofpad/complete", (req, res, next) => {
+  rateLimit(req, res);
+  if (res.headersSent) return;
+  next();
+});
+
+router.post("/proofpad/complete", async (req, res): Promise<void> => {
+  const parsed = CompleteProofBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { prefix, suffix } = parsed.data;
+  try {
+    const completion = await completeWithGroq(
+      [
+        { role: "system", content: completionSystemPrompt },
+        {
+          role: "user",
+          content: `Text before cursor:\n${prefix}\n\nText after cursor:\n${suffix}\n\nReturn only the insertion for the cursor.`,
+        },
+      ],
+      350,
+    );
+    res.json(CompleteProofResponse.parse({ completion: completion.slice(0, 2000) }));
+  } catch (error) {
+    req.log.warn(
+      { error: error instanceof Error ? error.message : "Unknown Groq error" },
+      "ProofPad inline completion request failed",
     );
     res.status(503).json({
       error: "Copilot unavailable — your draft is safe.",

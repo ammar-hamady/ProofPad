@@ -42,6 +42,18 @@ export interface ProofTidyResult {
   note?: string;
 }
 
+export interface ProofCompletionInput {
+  /** @maxLength 2400 */
+  prefix: string;
+  /** @maxLength 800 */
+  suffix: string;
+}
+
+export interface ProofCompletionResult {
+  /** @maxLength 2000 */
+  completion: string;
+}
+
 export interface ApiError {
   error: string;
 }

@@ -98,6 +98,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /proofpad/complete:
+    post:
+      operationId: completeProof
+      tags: [proofpad]
+      summary: Generate an inline proof completion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProofCompletionInput"
+      responses:
+        "200":
+          description: Inline LaTeX completion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProofCompletionResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: Copilot is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HealthStatus:
@@ -143,6 +179,23 @@ components:
         note:
           type: string
       required: [cleanedSource]
+    ProofCompletionInput:
+      type: object
+      properties:
+        prefix:
+          type: string
+          maxLength: 2400
+        suffix:
+          type: string
+          maxLength: 800
+      required: [prefix, suffix]
+    ProofCompletionResult:
+      type: object
+      properties:
+        completion:
+          type: string
+          maxLength: 2000
+      required: [completion]
     ApiError:
       type: object
       properties:

@@ -8,6 +8,8 @@
 
 export * from './apiError';
 export * from './healthStatus';
+export * from './proofCompletionInput';
+export * from './proofCompletionResult';
 export * from './proofSuggestion';
 export * from './proofSuggestionInput';
 export * from './proofSuggestionInputLevel';

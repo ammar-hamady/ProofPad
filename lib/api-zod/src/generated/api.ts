@@ -55,3 +55,26 @@ export const TidyLatexResponse = zod.object({
 })
 
 
+/**
+ * @summary Generate an inline proof completion
+ */
+export const completeProofBodyPrefixMax = 2400;
+
+export const completeProofBodySuffixMax = 800;
+
+
+
+export const CompleteProofBody = zod.object({
+  "prefix": zod.string().max(completeProofBodyPrefixMax),
+  "suffix": zod.string().max(completeProofBodySuffixMax)
+})
+
+export const completeProofResponseCompletionMax = 2000;
+
+
+
+export const CompleteProofResponse = zod.object({
+  "completion": zod.string().max(completeProofResponseCompletionMax)
+})
+
+
