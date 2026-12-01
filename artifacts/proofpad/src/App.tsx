@@ -9,8 +9,8 @@ import { useSuggestProof, useTidyLatex } from '@workspace/api-client-react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import {
-  ArrowDownToLine, ArrowLeft, Check, ChevronDown, Code2, FilePlus2, Lightbulb,
-  LoaderCircle, Maximize2, PanelRight, PencilLine, Sparkles, X,
+  ArrowDownToLine, BookOpen, Check, ChevronDown, Code2, FilePlus2, Lightbulb,
+  LoaderCircle, Maximize2, MessageCircle, PencilLine, Sparkles, X,
 } from 'lucide-react';
 
 const queryClient = new QueryClient();
@@ -18,6 +18,7 @@ type HelpLevel = 'hint' | 'step' | 'skeleton' | 'sketch';
 type Suggestion = { latex: string; note?: string; id: number; level: HelpLevel };
 type Draft = { title: string; source: string };
 type SelectionSpan = { from: number; to: number; text: string };
+type WorkspaceArea = 'editor' | 'reading' | 'copilot';
 
 const exampleSource = String.raw`\documentclass{article}
 \usepackage{amsmath, amssymb}
@@ -170,7 +171,7 @@ function ProofPad() {
   const [previewSource, setPreviewSource] = useState(draft.source);
   const [tidyDiff, setTidyDiff] = useState<{ cleaned: string; note?: string } | null>(null);
   const [toast, setToast] = useState('');
-  const [mobileCopilot, setMobileCopilot] = useState(false);
+  const [area, setArea] = useState<WorkspaceArea>('editor');
   const [savedAt, setSavedAt] = useState('Saved locally');
   const suggestionMutation = useSuggestProof();
   const tidyMutation = useTidyLatex();
@@ -198,6 +199,10 @@ function ProofPad() {
 
   const previewHtml = useMemo(() => renderPreview(previewSource), [previewSource]);
   const currentLevel = levels.find((item) => item.id === level)!;
+  const switchArea = (next: WorkspaceArea) => {
+    setArea(next);
+    if (next === 'editor') requestAnimationFrame(() => editorView.current?.requestMeasure());
+  };
 
   const ask = useCallback(() => {
     if (!draft.source.trim() || suggestionMutation.isPending) return;
@@ -233,7 +238,7 @@ function ProofPad() {
   };
 
   const doTidy = () => tidyMutation.mutate({ data: { source: draft.source } }, {
-    onSuccess: (result) => setTidyDiff({ cleaned: result.cleanedSource, note: result.note }),
+    onSuccess: (result) => { setTidyDiff({ cleaned: result.cleanedSource, note: result.note }); switchArea('editor'); },
     onError: () => setToast('Copilot unavailable — your draft is safe.'),
   });
 
@@ -254,6 +259,7 @@ function ProofPad() {
     setSuggestions([]);
     setTidyDiff(null);
     setActiveSelection({ from: 0, to: 0, text: '' });
+    switchArea('editor');
     setTimeout(() => editorView.current?.focus(), 0);
   };
 
@@ -267,13 +273,12 @@ function ProofPad() {
     URL.revokeObjectURL(url);
   };
 
-  const sidebar = <aside className={`copilot-pane ${mobileCopilot ? 'copilot-open' : ''}`} data-testid="panel-copilot">
+  const sidebar = <aside className="copilot-pane" data-testid="panel-copilot">
     <div className="copilot-header">
       <div className="flex items-center gap-2">
         <span className="icon-seal"><Sparkles size={16} /></span>
         <div><div className="text-[14px] font-semibold tracking-[-.02em]">Proof partner</div><div className="text-[11px] text-[#8d918c]">Calibrated to your lead</div></div>
       </div>
-      <button className="mobile-close icon-button" onClick={() => setMobileCopilot(false)} aria-label="Close copilot" data-testid="button-close-copilot"><X size={17} /></button>
     </div>
     <div className="copilot-content">
        <div className="level-title"><span>How much help?</span><span className="level-count">{String(levels.findIndex((item) => item.id === level) + 1).padStart(2, '0')} / 04</span></div>
@@ -324,18 +329,23 @@ function ProofPad() {
         <div className="brand-symbol"><span>∴</span></div>
         <div className="brand-name">proof<span>pad</span><small>WORKSPACE</small></div>
         <div className="top-divider"/>
-        <div className="document-title-wrap"><span className="doc-label">PROOF / 01</span><input value={draft.title} onChange={(event) => setDraft((old) => ({ ...old, title: event.target.value }))} aria-label="Proof title" data-testid="input-proof-title" /></div>
+        <div className="document-title-wrap"><input value={draft.title} onChange={(event) => setDraft((old) => ({ ...old, title: event.target.value }))} aria-label="Proof title" data-testid="input-proof-title" /></div>
       </div>
       <div className="top-actions">
-        <span className="save-indicator" data-testid="status-save-state"><i/>{savedAt}</span>
-        <button className="top-button tidy-button" onClick={doTidy} disabled={tidyMutation.isPending} data-testid="button-tidy-latex">{tidyMutation.isPending ? <LoaderCircle size={15} className="animate-spin"/> : <PencilLine size={15}/>}<span>{tidyMutation.isPending ? 'Tidying…' : 'Tidy LaTeX'}</span></button>
         <button className="top-button export-button" onClick={exportTex} data-testid="button-export-tex"><ArrowDownToLine size={15}/><span>Export .tex</span></button>
         <button className="new-button" onClick={newProof} data-testid="button-new-proof"><FilePlus2 size={15}/><span>New proof</span></button>
-        <button className="mobile-copilot-toggle icon-button" onClick={() => setMobileCopilot(true)} aria-label="Open copilot" data-testid="button-open-copilot"><PanelRight size={17}/></button>
       </div>
     </header>
+    <nav className="workspace-nav" aria-label="Workspace areas" role="tablist" data-testid="nav-workspace">
+      <button role="tab" aria-selected={area === 'editor'} aria-controls="area-editor" className={area === 'editor' ? 'area-tab active' : 'area-tab'} onClick={() => switchArea('editor')} data-testid="tab-editor"><Code2 size={15}/> Editor</button>
+      <button role="tab" aria-selected={area === 'reading'} aria-controls="area-reading" className={area === 'reading' ? 'area-tab active' : 'area-tab'} onClick={() => switchArea('reading')} data-testid="tab-reading"><BookOpen size={15}/> Preview</button>
+      <button role="tab" aria-selected={area === 'copilot'} aria-controls="area-copilot" className={area === 'copilot' ? 'area-tab active' : 'area-tab'} onClick={() => switchArea('copilot')} data-testid="tab-copilot"><MessageCircle size={15}/> Copilot{suggestions.length > 0 && <span className="tab-count">{suggestions.length}</span>}</button>
+      <span className="nav-spacer"/>
+      <span className="nav-save" aria-live="polite" aria-label={savedAt} title={savedAt} data-testid="status-save-state"><i/>{savedAt}</span>
+      <button className="nav-tidy" onClick={doTidy} disabled={tidyMutation.isPending} data-testid="button-tidy-latex-nav">{tidyMutation.isPending ? <LoaderCircle size={14} className="animate-spin"/> : <PencilLine size={14}/>}<span>{tidyMutation.isPending ? 'Tidying' : 'Tidy LaTeX'}</span></button>
+    </nav>
     <div className="workspace">
-      <section className="writing-column" data-testid="panel-writing">
+      <section id="area-editor" role="tabpanel" aria-label="Editor" hidden={area !== 'editor'} className={`writing-column ${area === 'editor' ? 'area-visible' : ''}`} data-testid="panel-writing">
         <div className="editor-toolbar">
           <div className="pane-label"><span className="pane-icon"><Code2 size={14}/></span><span>Source</span><span className="file-chip">proof.tex</span></div>
           <div className="toolbar-right"><span className="language-status"><i/> LaTeX</span><span className="toolbar-divider"/><button className="quiet-action" onClick={() => editorView.current?.focus()} data-testid="button-focus-editor">Edit source <ChevronDown size={13}/></button></div>
@@ -351,7 +361,7 @@ function ProofPad() {
         </div>
         <footer className="editor-status"><span className="status-left"><span className="status-dot"/> Editing locally <span className="status-sep">/</span> autosave on</span><span>{draft.source.length.toLocaleString()} chars <span className="status-sep">·</span> UTF-8</span></footer>
       </section>
-      <section className="preview-column" data-testid="panel-preview">
+      <section id="area-reading" role="tabpanel" aria-label="Reading view" hidden={area !== 'reading'} className={`preview-column ${area === 'reading' ? 'area-visible' : ''}`} data-testid="panel-preview">
         <div className="preview-toolbar"><div className="pane-label"><span className="preview-glyph">∑</span><span>Reading view</span><span className="live-chip"><i/> LIVE</span></div><div className="toolbar-right"><span className="preview-caption">Rendered from source</span><span className="toolbar-divider"/><Maximize2 size={14} className="muted-icon"/></div></div>
         <div className="paper-area">
           <div className="paper-sheet" data-testid="preview-rendered-document">
@@ -363,12 +373,9 @@ function ProofPad() {
         </div>
         <footer className="preview-status"><span><span className="status-dot"/> Preview up to date</span><span>KaTeX · local render</span></footer>
       </section>
-      <div className="desktop-copilot">{sidebar}</div>
+      <section id="area-copilot" role="tabpanel" aria-label="Copilot" hidden={area !== 'copilot'} className={`copilot-area ${area === 'copilot' ? 'area-visible' : ''}`} data-testid="panel-copilot-area">{sidebar}</section>
     </div>
-    <div className={`mobile-sheet-backdrop ${mobileCopilot ? 'backdrop-open' : ''}`} onClick={() => setMobileCopilot(false)} aria-hidden={!mobileCopilot}/>
-    {mobileCopilot && <div className="mobile-sheet">{sidebar}</div>}
     {toast && <div className="error-toast" role="status" data-testid="toast-api-error"><span className="toast-mark">!</span>{toast}<button onClick={() => setToast('')} aria-label="Dismiss notification" data-testid="button-dismiss-toast"><X size={14}/></button></div>}
-    <div className="mobile-dock"><span className="dock-indicator"><i/></span><span>Draft saved on this device</span><button onClick={() => setMobileCopilot(true)} data-testid="button-mobile-ask">Open copilot <ArrowLeft size={13}/></button></div>
   </main>;
 }
 
