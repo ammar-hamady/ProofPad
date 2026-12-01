@@ -1,0 +1,89 @@
+
+---
+
+## 📋 Replit Agent Prompt: "ProofPad" MVP
+
+**Build a lightweight web app called ProofPad — a LaTeX proof-writing editor with an inline, calibrated AI proof copilot.**
+
+### Core Thesis (respect this in every design decision)
+This is an **authoring environment**, not an answer machine. The AI must never dump a full finished proof unprompted. It offers *graded* help the user explicitly requests: a hint, a next step, or a skeleton. The user is always the author.
+
+### Tech Stack (keep dependencies minimal)
+- **Vite + React + TypeScript** (single-page app)
+- **CodeMirror 6** for the editor (use `@codemirror/lang-latex` or a plain markdown+math mode; import only needed modules)
+- **KaTeX** for live math preview (not MathJax — must be fast)
+- **Tailwind CSS** for styling
+- **Express** backend (single `server.ts`) with one endpoint: `POST /api/suggest`
+- **OpenAI API** (`gpt-4o-mini` or similar) called server-side only — API key in Replit Secrets as `OPENAI_API_KEY`
+- **localStorage** for draft persistence — no auth, no database for MVP
+
+### Layout
+Two-pane split:
+- **Left:** CodeMirror editor, LaTeX source. Live-compiles a KaTeX preview below or beside it (debounced 300ms). Support inline `$...$` and display `$$...$$`.
+- **Right:** Copilot sidebar with a **help dial** and a suggestion feed.
+- Top bar: document title, "Export .tex" button, "New proof" button.
+
+### The Help Dial (the core differentiator — build this carefully)
+A segmented control in the copilot sidebar with four levels:
+
+| Level | Behavior |
+|---|---|
+| **Hint** | One sentence pointing at the next idea. No LaTeX. No full steps. |
+| **Next step** | Exactly one proof step, in LaTeX, plus a one-line justification. |
+| **Skeleton** | The `\begin{proof}...\end{proof}` structure with placeholders like `% [show f is bounded]`, not filled-in arguments. |
+| **Full sketch** | A complete but terse proof sketch. Must be explicitly selected — never the default. |
+
+Default to **Hint**. The user must actively escalate. This is the pedagogical core; do not let the AI default to verbose output.
+
+### Copilot Behavior Rules (put these in the system prompt)
+1. You are a proof-writing collaborator, not an answer generator.
+2. Match the requested help level exactly. If asked for a Hint, give one sentence only.
+3. Always respond in valid LaTeX that compiles inside a `proof` environment.
+4. Ground suggestions in the document context: read the current LaTeX source, respect definitions and notation already introduced, and reference them.
+5. If the requested help level would require guessing at unstated assumptions, say so briefly rather than inventing them.
+6. Never claim a proof step is verified. Frame suggestions as "possible next step."
+7. Keep responses short. The user is writing; do not interrupt their flow with essays.
+
+### Editor Interactions
+- **"Ask copilot" button** and **`Ctrl/Cmd+Enter`** send the current document (or selected text, if any) plus the selected help level to `/api/suggest`.
+- Response appears in the sidebar with **three actions**: **Insert** (appends at cursor / after selection), **Replace selection**, **Dismiss**.
+- **Nothing auto-inserts.** The user must click Insert. This preserves the "authoring, not oracle" thesis.
+- Show a subtle loading state; stream tokens if easy, otherwise a spinner is fine.
+- **Undo** must work cleanly after any insert.
+
+### Additional MVP Features (keep scope tight)
+1. **Notation autocomplete:** a small static snippet list triggered by typing `\` — common environments (`\begin{proof}`, `\begin{align}`, `\forall`, `\implies`, `\mathbb{R}`, etc.). No AI needed; a hardcoded array is fine.
+2. **Formatting cleanup button:** "Tidy LaTeX" — sends the doc to `/api/tidy` (same backend) with a prompt to fix `\left(`/`\right)` mismatches, normalize `=>` → `\implies`, and align `align` environments. Returns cleaned source with a diff-style accept/reject.
+3. **Export:** download the current source as `proof.tex`.
+4. **Draft persistence:** autosave to localStorage every 2s; restore on load.
+5. **Example document** preloaded on first visit: a short real-analysis proof (e.g., "continuous image of a compact set is compact") with a couple of `% TODO` comments, so the user immediately sees the copilot in context.
+
+### Backend (`server.ts`)
+- `POST /api/suggest` — body `{ source: string, selection?: string, level: "hint"|"step"|"skeleton"|"sketch" }`. Builds the system prompt above plus the document context, calls OpenAI, returns `{ latex: string, note?: string }`.
+- `POST /api/tidy` — body `{ source: string }`, returns cleaned LaTeX.
+- Rate-limit both endpoints (simple in-memory counter per IP is fine).
+- Never expose the API key to the client.
+
+### Error Handling & Polish
+- If the API fails, show a non-blocking toast: "Copilot unavailable — your draft is safe."
+- KaTeX errors render as a small inline red note, not a crash.
+- Mobile: collapse the copilot sidebar into a bottom sheet. Don't over-invest; desktop-first is fine for MVP.
+
+### What NOT to Build (explicitly out of scope)
+- No accounts, auth, or database.
+- No collaboration or sharing.
+- No formal verification / Lean integration.
+- No handwriting input.
+- No proof-step *checking* — suggestions are unverified by design; label them as such.
+- No auto-insertion of AI output under any circumstance.
+
+### Acceptance Criteria
+1. I can type LaTeX, see it render live via KaTeX, and export a `.tex` file.
+2. I can select a help level, hit `Ctrl+Enter`, and get a response that *matches that level* — a Hint is one sentence; a Skeleton has placeholders; Full Sketch is only produced when explicitly chosen.
+3. Suggestions reference notation already present in my document.
+4. Nothing inserts without my click.
+5. Reloading the page restores my draft.
+6. The whole thing runs with `npm run dev` and only the OpenAI key in Secrets.
+
+---
+

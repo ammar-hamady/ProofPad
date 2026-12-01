@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "ProofPad"
+description = "A LaTeX proof-writing workspace with a live math preview and a calibrated AI copilot that offers hints, one next step, skeletons, or an explicitly selected proof sketch without ever inserting text automatically."
+version = "1.0.0"
+id = "artifacts/proofpad"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23682
+
+[services.development]
+run = "pnpm --filter @workspace/proofpad run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/proofpad", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/proofpad/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23682"
+BASE_PATH = "/"
